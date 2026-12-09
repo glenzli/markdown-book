@@ -144,3 +144,5 @@ Components may accept an optional `session` with `load()`, `save(value)` and `de
 Existing mount functions remain valid; formatVersion stays 1. Sessions isolate book, chapter,
 component ID and occurrence. The component validates version/ranges and restores playback paused.
 See [Experiment sessions](experiment-sessions.md) for limits, native persistence and reviewed AI drafts.
+
+See [Manuscript languages](book-languages.md#english) for the optional locales field and language-specific paths, search, and exercise links.

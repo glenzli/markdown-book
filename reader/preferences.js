@@ -51,7 +51,10 @@ export function createBrowserPreferences(options = {}) {
     () => {
       document.documentElement.dataset.theme = preferences.resolvedTheme;
       document.documentElement.dataset.uiLanguage = preferences.locale;
-      if (document.documentElement.lang !== preferences.locale) {
+      if (
+        !options.manuscriptLanguage &&
+        document.documentElement.lang !== preferences.locale
+      ) {
         document.documentElement.lang = preferences.locale;
         observer?.takeRecords();
       }

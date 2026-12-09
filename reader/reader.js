@@ -8,6 +8,7 @@ import { startNavigation, startAnchorNavigation } from "./navigation.js";
 import { startSearch } from "./search.js";
 import { startReferences } from "./references.js";
 import { createExperiments } from "./experiments.js";
+import { startBookLanguage } from "./book-language.js";
 
 const storage = browserStorage();
 
@@ -16,7 +17,10 @@ export function startReader(registry, host) {
   const controller = new AbortController();
   const preferenceSession = host?.preferences
     ? null
-    : createBrowserPreferences();
+    : createBrowserPreferences({
+        manuscriptLanguage: state.language,
+        host: state.locales ? { locale: state.language } : undefined,
+      });
   const preferences = host?.preferences ?? preferenceSession.preferences;
   const t = (key, values) => preferences.t(key, values);
   mountPreferences(preferences, {
@@ -37,10 +41,11 @@ export function startReader(registry, host) {
     state,
   });
   startAnchorNavigation({ signal: controller.signal, host });
+  if (!host && state.locales) startBookLanguage(state, controller.signal);
   startSearch({ state, signal: controller.signal, host, preferences });
   const experimentKey = [
     "markdown-book:experiments",
-    state.base,
+    state.assetBase ?? state.base,
     state.bookId,
   ].join(":");
   const experiments = createExperiments({
@@ -97,6 +102,7 @@ export function startReader(registry, host) {
         throw new Error(t("missingMount"));
       cleanup = await module.mount({
         element,
+        language: state.language ?? document.querySelector("article")?.lang,
         props: structuredClone(registry[name].props),
         signal: abort.signal,
         session: experiments.session(
@@ -220,7 +226,9 @@ export function startReader(registry, host) {
     state.liveReload &&
     !document.documentElement.hasAttribute("data-mb-app")
   ) {
-    events = new EventSource(`${state.base}__markdown_book/events`);
+    events = new EventSource(
+      `${state.assetBase ?? state.base}__markdown_book/events`,
+    );
     events.addEventListener("reload", () => {
       storage.set(
         "sessionStorage",

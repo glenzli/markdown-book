@@ -1,5 +1,8 @@
 function savedPosition(preference, root, state) {
-  const key = [root ?? state.base ?? "/", state.bookId ?? ""].join(":");
+  const key = [
+    root ?? state.assetBase ?? state.base ?? "/",
+    state.bookId ?? "",
+  ].join(":");
   let positions = preference.scrollPositions;
   if (!positions || typeof positions !== "object" || Array.isArray(positions))
     positions = {};

@@ -3,6 +3,7 @@ import path from "node:path";
 import { z } from "zod";
 
 export const identifier = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+const languageTag = z.string().regex(/^[a-z]{2,8}(?:-[a-zA-Z0-9]{1,8})*$/);
 const relativeFile = z
   .string()
   .min(1)
@@ -43,6 +44,18 @@ export function normalizeSite(value) {
   return value == null ? null : siteSchema.parse(value);
 }
 
+const chapterFile = z.strictObject({
+  title: z.string().min(1).optional(),
+  file: relativeFile,
+});
+const bookLocale = z.strictObject({
+  label: z.string().trim().min(1),
+  title: z.string().min(1),
+  description: z.string().default(""),
+  cover: coverSchema.optional(),
+  chapters: z.record(identifier, chapterFile),
+});
+
 export const bookSchema = z.strictObject({
   $schema: z.url().optional(),
   formatVersion: z.literal(1),
@@ -53,15 +66,8 @@ export const bookSchema = z.strictObject({
   cover: coverSchema.optional(),
   language: z.string().default("zh-CN"),
   license: z.strictObject({ name: z.string().min(1), url: webUrl }).optional(),
-  chapters: z
-    .array(
-      z.strictObject({
-        id: identifier,
-        title: z.string().min(1).optional(),
-        file: relativeFile,
-      }),
-    )
-    .min(1),
+  chapters: z.array(chapterFile.extend({ id: identifier })).min(1),
+  locales: z.record(languageTag, bookLocale).optional(),
   components: z
     .record(
       identifier,
@@ -127,6 +133,31 @@ export async function loadBook(input = ".") {
     ids.add(chapter.id);
     files.add(chapter.file);
     await projectFile(root, chapter.file);
+  }
+  if (manifest.locales) {
+    const defaultLanguage = languageTag.parse(manifest.language).toLowerCase();
+    const reserved = new Set([...ids, "assets", "media", "__markdown_book"]);
+    reserved.add(defaultLanguage);
+    for (const [language, locale] of Object.entries(manifest.locales)) {
+      const segment = language.toLowerCase();
+      if (reserved.has(segment))
+        throw new Error(`Book language collides with a route: ${language}`);
+      reserved.add(segment);
+      if (locale.cover) await projectFile(root, locale.cover.src);
+      if (Object.keys(locale.chapters).length !== ids.size)
+        throw new Error(`Language ${language} must translate every chapter`);
+      for (const id of ids) {
+        if (!Object.hasOwn(locale.chapters, id))
+          throw new Error(`Language ${language} is missing chapter ${id}`);
+        const chapter = locale.chapters[id];
+        if (files.has(chapter.file))
+          throw new Error(`Duplicate chapter file: ${chapter.file}`);
+        if (!chapter.file.endsWith(".md"))
+          throw new Error(`Chapter must be Markdown: ${chapter.file}`);
+        files.add(chapter.file);
+        await projectFile(root, chapter.file);
+      }
+    }
   }
   for (const [id, component] of Object.entries(manifest.components)) {
     if (!/\.(m?js|ts)$/.test(component.entry))

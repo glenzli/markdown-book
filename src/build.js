@@ -23,13 +23,24 @@ import {
   coverSchema,
   normalizeSite,
 } from "./manifest.js";
-import { renderChapters } from "./markdown.js";
+import { editionCatalog, renderEditions } from "./editions.js";
 import { renderPage } from "./template.js";
 
 const toolRoot = fileURLToPath(new URL("../", import.meta.url));
 const resolveDependency = createRequire(import.meta.url).resolve;
-export const toolVersion = "0.9.0";
+export const toolVersion = "0.10.0";
 const sha = (value) => createHash("sha256").update(value).digest("hex");
+
+async function prepareCover(root, base, cover) {
+  if (!cover) return null;
+  const output = `media/${cover.src.split("/").map(encodeURIComponent).join("/")}`;
+  return {
+    ...cover,
+    absolute: await projectFile(root, cover.src),
+    output,
+    href: `${base}${output}`,
+  };
+}
 
 export async function checkBook(input = ".", options = {}) {
   const book = await loadBook(input);
@@ -39,29 +50,15 @@ export async function checkBook(input = ".", options = {}) {
     options.cover === undefined
       ? book.manifest.cover
       : coverSchema.parse(options.cover);
-  const coverOutput = coverSpec
-    ? `media/${coverSpec.src.split("/").map(encodeURIComponent).join("/")}`
-    : null;
-  const cover = coverSpec
-    ? {
-        ...coverSpec,
-        absolute: await projectFile(book.root, coverSpec.src),
-        output: coverOutput,
-        href: `${base}${coverOutput}`,
-      }
-    : null;
-  const chapters = await renderChapters(book, base);
-  for (const chapter of chapters)
-    for (const reference of chapter.references) {
-      if (
-        !chapters
-          .find((entry) => entry.id === reference.chapterId)
-          .anchors.includes(reference.anchor)
-      )
-        throw new Error(
-          `${chapter.file}: Missing chapter anchor: ${reference.chapterId}#${reference.anchor}`,
-        );
-    }
+  const cover = await prepareCover(book.root, base, coverSpec);
+  const editions = await renderEditions(book, base);
+  for (const edition of editions) {
+    edition.cover = edition.coverSpec
+      ? await prepareCover(book.root, base, edition.coverSpec)
+      : cover;
+  }
+  const chapters = editions[0].chapters;
+  const allChapters = editions.flatMap((edition) => edition.chapters);
   const registry = Object.fromEntries(
     Object.entries(book.manifest.components).map(([id, component]) => [
       id,
@@ -188,15 +185,17 @@ export async function checkBook(input = ".", options = {}) {
   }
   inputDigests.sort((a, b) => a[0].localeCompare(b[0]));
   const assetDigests = [];
-  for (const chapter of chapters)
+  for (const chapter of allChapters)
     for (const asset of chapter.assets)
       assetDigests.push([asset.output, sha(await readFile(asset.absolute))]);
-  if (cover)
-    assetDigests.push([cover.output, sha(await readFile(cover.absolute))]);
+  for (const { cover } of editions)
+    if (cover)
+      assetDigests.push([cover.output, sha(await readFile(cover.absolute))]);
   const rendererDigests = await Promise.all(
     [
       "src/build.js",
       "src/manifest.js",
+      "src/editions.js",
       "src/markdown.js",
       "src/exercises.js",
       "src/reading-index.js",
@@ -215,7 +214,11 @@ export async function checkBook(input = ".", options = {}) {
       base,
       site,
       cover: coverSpec ?? null,
-      chapters: chapters.map(({ id, source, html }) => ({ id, source, html })),
+      chapters: allChapters.map(({ id, source, html }) => ({
+        id,
+        source,
+        html,
+      })),
       inputDigests,
       assetDigests,
       rendererDigests,
@@ -226,6 +229,7 @@ export async function checkBook(input = ".", options = {}) {
     site,
     cover,
     chapters,
+    editions,
     base,
     javascript,
     nativeJavascript: path.basename(nativeEntry[0]),
@@ -312,6 +316,8 @@ export async function buildBook(input = ".", options = {}) {
     ...(prepared.site ? { site: prepared.site } : {}),
     ...gitState(prepared.root),
   };
+  const locales =
+    prepared.editions.length > 1 ? prepared.editions.map(editionCatalog) : null;
   try {
     await mkdir(path.join(staging, "assets"));
     if (prepared.notices.length)
@@ -325,14 +331,6 @@ export async function buildBook(input = ".", options = {}) {
         file.contents,
       );
     await writeFile(
-      path.join(staging, "search.json"),
-      JSON.stringify({
-        bookId: prepared.manifest.id,
-        digest: prepared.digest,
-        entries: prepared.chapters.flatMap((chapter) => chapter.readingEntries),
-      }) + "\n",
-    );
-    await writeFile(
       path.join(staging, "reader-map.json"),
       JSON.stringify({
         reader: prepared.nativeJavascript,
@@ -341,11 +339,14 @@ export async function buildBook(input = ".", options = {}) {
       }) + "\n",
     );
     const assets = new Map(
-      prepared.chapters
-        .flatMap((chapter) => chapter.assets)
+      prepared.editions
+        .flatMap((edition) =>
+          edition.chapters.flatMap((chapter) => chapter.assets),
+        )
         .map((asset) => [asset.output, asset]),
     );
-    if (prepared.cover) assets.set(prepared.cover.output, prepared.cover);
+    for (const { cover } of prepared.editions)
+      if (cover) assets.set(cover.output, cover);
     for (const asset of assets.values()) {
       const target = path.join(
         staging,
@@ -354,17 +355,36 @@ export async function buildBook(input = ".", options = {}) {
       await mkdir(path.dirname(target), { recursive: true });
       await cp(asset.absolute, target);
     }
-    for (const chapter of prepared.chapters) {
-      await mkdir(path.join(staging, chapter.id));
+    for (const edition of prepared.editions) {
+      const directory = path.join(staging, edition.segment);
+      if (edition.segment) await mkdir(directory);
+      const pageBook = {
+        ...prepared,
+        ...edition,
+        assetBase: prepared.base,
+      };
       await writeFile(
-        path.join(staging, chapter.id, "index.html"),
-        renderPage(prepared, chapter, state, options.liveReload),
+        path.join(directory, "search.json"),
+        JSON.stringify({
+          bookId: prepared.manifest.id,
+          digest: prepared.digest,
+          entries: edition.chapters.flatMap(
+            (chapter) => chapter.readingEntries,
+          ),
+        }) + "\n",
+      );
+      for (const chapter of edition.chapters) {
+        await mkdir(path.join(directory, chapter.id));
+        await writeFile(
+          path.join(directory, chapter.id, "index.html"),
+          renderPage(pageBook, chapter, state, options.liveReload),
+        );
+      }
+      await writeFile(
+        path.join(directory, "index.html"),
+        renderPage(pageBook, null, state, options.liveReload),
       );
     }
-    await writeFile(
-      path.join(staging, "index.html"),
-      renderPage(prepared, null, state, options.liveReload),
-    );
     await writeFile(
       path.join(staging, "build.json"),
       JSON.stringify(state, null, 2) + "\n",
@@ -387,6 +407,7 @@ export async function buildBook(input = ".", options = {}) {
             ? { cover: { href: prepared.cover.href, alt: prepared.cover.alt } }
             : {}),
           base: prepared.base,
+          ...(locales ? { locales } : {}),
           chapters: prepared.chapters.map(({ id, title }) => ({
             id,
             title,
@@ -422,6 +443,7 @@ export async function buildBook(input = ".", options = {}) {
     base: prepared.base,
     manifest: prepared.manifest,
     chapters: prepared.chapters.map(({ id, title }) => ({ id, title })),
+    ...(locales ? { locales } : {}),
     ...state,
   };
 }

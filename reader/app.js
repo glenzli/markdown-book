@@ -2,7 +2,8 @@ import { createBrowserPreferences } from "./preferences.js";
 import { prepareNavigation, revealAnchor } from "./navigation.js";
 import { renderLibrary } from "./library.js";
 import { canDraftDiscussion, discussionRequest } from "./reference-data.js";
-const appInfo = { name: "markdown-book", version: "0.9.0" };
+import { correspondingAnchor } from "./book-language.js";
+const appInfo = { name: "markdown-book", version: "0.10.0" };
 const appMark = document.querySelector(".mb-app-mark")?.outerHTML ?? "";
 // MCP Apps host bridge. Navigation stays inside this panel, including opaque origins.
 const pending = new Map();
@@ -36,6 +37,9 @@ const connecting = document.querySelector('[role="status"]');
 if (connecting) connecting.textContent = t("connecting");
 let book,
   currentChapter = null,
+  currentLanguage = null,
+  pageState = null,
+  currentAnchor = "",
   cursor = 0,
   moduleUrl,
   openingPromise,
@@ -237,6 +241,7 @@ function persist() {
     ...saved,
     root: book.root,
     chapterId: currentChapter,
+    bookLanguage: currentLanguage,
     scrollTop: window.scrollY,
     readingPosition: readingPosition(),
   };
@@ -416,6 +421,7 @@ async function page(
   scrollTop = 0,
   resumePosition = null,
   keepUnchanged = false,
+  language = currentLanguage,
 ) {
   let generation = keepUnchanged ? pageGeneration : ++pageGeneration;
   document.dispatchEvent(new Event("mb:save-navigation"));
@@ -428,6 +434,7 @@ async function page(
   const args = {
     viewKey,
     ...(chapterId ? { chapterId } : {}),
+    ...(language ? { language } : {}),
     assets: {
       ...(styleId ? { stylesheetId: styleId } : {}),
       javascriptIds: [...pageScripts.keys()],
@@ -446,6 +453,7 @@ async function page(
     result.digest &&
     renderedPage?.book === book &&
     renderedPage.chapterId === chapterId &&
+    renderedPage.language === (result.language ?? null) &&
     renderedPage.digest === result.digest &&
     styleId === result.stylesheetId &&
     renderedPage.javascriptId === result.javascriptId
@@ -463,6 +471,8 @@ async function page(
   if (keepUnchanged) generation = ++pageGeneration;
   disposePage();
   currentChapter = chapterId;
+  currentLanguage = result.language ?? null;
+  currentAnchor = anchor;
   cursor = result.cursor;
   let style = document.getElementById("mb-book-style");
   if (!style) {
@@ -477,6 +487,8 @@ async function page(
     else delete style.dataset.assetId;
   }
   replacePageBody(result.body, renderedPage?.book === book);
+  const embeddedState = document.getElementById("mb-state")?.textContent;
+  pageState = embeddedState ? JSON.parse(embeddedState) : null;
   prepareNavigation({
     preference: saved.readerLayout,
     root: book.root,
@@ -495,6 +507,7 @@ async function page(
   renderedPage = {
     book: pageBook,
     chapterId,
+    language: currentLanguage,
     digest: result.digest,
     javascriptId: result.javascriptId,
   };
@@ -555,7 +568,11 @@ async function page(
     },
     loadIndex: async () => {
       current();
-      const result = await viewCall("reader_index", { viewKey }, pageBook);
+      const result = await viewCall(
+        "reader_index",
+        { viewKey, ...(language ? { language } : {}) },
+        pageBook,
+      );
       current();
       return result;
     },
@@ -615,6 +632,11 @@ async function open(root, chapterId, resumeScroll = 0, resumePosition = null) {
     return;
   }
   book = result;
+  currentLanguage =
+    book.locales?.some(({ language }) => language === saved.bookLanguage) &&
+    saved.root === book.root
+      ? saved.bookLanguage
+      : null;
   viewRevision++;
   await page(chapterId ?? null, "", resumeScroll, resumePosition);
   if (stopped || selection !== openingGeneration) return;
@@ -711,23 +733,38 @@ document.addEventListener(
     )
       return;
     const href = link.getAttribute("href");
+    const language = link.dataset?.mbBookLanguage;
+    if (language && pageState) {
+      event.preventDefault();
+      const anchor = correspondingAnchor(pageState, language, currentAnchor);
+      void page(
+        currentChapter,
+        anchor,
+        0,
+        anchor ? null : readingPosition(),
+        false,
+        language,
+      ).catch(showError);
+      return;
+    }
     if (href.startsWith("#")) {
       event.preventDefault();
+      currentAnchor = href;
       revealAnchor(href.slice(1));
       return;
     }
     if (href.startsWith("/")) {
       event.preventDefault();
-      const [pathname, anchor = ""] = href.split("#");
-      const id = pathname.split("/").filter(Boolean)[0];
+      const [linkPath, anchor = ""] = href.split("#", 2);
+      const pathname = linkPath.split("?", 1)[0];
+      const base = pageState?.base ?? "/";
+      if (!pathname.startsWith(base)) return;
+      const id = pathname.slice(base.length).split("/").filter(Boolean)[0];
       // A live rebuild can add chapters after reader_view was opened. The
       // rendered directory is current; the backend validates the requested ID.
       const inDirectory = [
         ...document.querySelectorAll("#book-chapters a[href]"),
-      ].some(
-        (entry) =>
-          entry.getAttribute("href").split("/").filter(Boolean)[0] === id,
-      );
+      ].some((entry) => entry.getAttribute("href") === `${base}${id}/`);
       if (!id || inDirectory) void page(id ?? null, anchor).catch(showError);
       return;
     }

@@ -218,6 +218,7 @@ export function createBookMcp(options = {}) {
       inputSchema: {
         viewKey,
         chapterId,
+        language: z.string().max(64).optional(),
         assets: z
           .object({
             stylesheetId: z
@@ -235,7 +236,12 @@ export function createBookMcp(options = {}) {
       _meta: appOnly,
     },
     attempt((input) =>
-      gateway.page(input.viewKey, input.chapterId, input.assets),
+      gateway.page(
+        input.viewKey,
+        input.chapterId,
+        input.assets,
+        input.language,
+      ),
     ),
   );
   server.registerTool(
@@ -268,11 +274,11 @@ export function createBookMcp(options = {}) {
       title: "Read the book search index",
       description:
         "Read sanitized chapter, text and interactive-component search entries for this app view.",
-      inputSchema: { viewKey },
+      inputSchema: { viewKey, language: z.string().max(64).optional() },
       annotations,
       _meta: appOnly,
     },
-    attempt((input) => gateway.index(input.viewKey)),
+    attempt((input) => gateway.index(input.viewKey, input.language)),
   );
   server.registerTool(
     "reader_updates",

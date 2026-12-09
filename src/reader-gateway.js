@@ -164,6 +164,7 @@ export class ReaderGateway {
       bookId: preview.result.manifest.id,
       title: preview.result.manifest.title,
       chapters: preview.result.chapters,
+      ...(preview.result.locales ? { locales: preview.result.locales } : {}),
       url: `${preview.url}${chapterId ? `${chapterId}/` : ""}`,
     };
   }
@@ -302,9 +303,10 @@ export class ReaderGateway {
     };
   }
 
-  async page(viewKey, chapterId, knownAssets = {}) {
+  async page(viewKey, chapterId, knownAssets = {}, language) {
     const view = this.requireView(viewKey);
     const { state } = view;
+    const edition = this.readerEdition(view, language);
     if (
       chapterId &&
       !state.preview.result.chapters.some((chapter) => chapter.id === chapterId)
@@ -314,7 +316,7 @@ export class ReaderGateway {
     let html = await readFile(
       await projectFile(
         out,
-        chapterId ? `${chapterId}/index.html` : "index.html",
+        path.posix.join(edition?.segment ?? "", chapterId ?? "", "index.html"),
       ),
       "utf8",
     );
@@ -360,7 +362,8 @@ export class ReaderGateway {
       ...(knownAssets.javascriptIds?.includes(assets.javascriptId)
         ? {}
         : { javascript: assets.javascript }),
-      title: state.preview.result.manifest.title,
+      title: edition?.title ?? state.preview.result.manifest.title,
+      language: pageState.language,
       chapterId: chapterId ?? null,
       cursor: state.cursor,
       digest: state.preview.result.digest,
@@ -401,11 +404,26 @@ export class ReaderGateway {
     return { saved: true };
   }
 
-  async index(viewKey) {
+  readerEdition(view, language) {
+    const result = view.state.preview.result;
+    if (!language || language === result.manifest.language) return null;
+    const edition = result.locales?.find(
+      (entry) => entry.language === language,
+    );
+    if (!edition) throw new Error(`Unknown book language: ${language}`);
+    return edition;
+  }
+
+  async index(viewKey, language) {
     const view = this.requireView(viewKey);
+    const edition = this.readerEdition(view, language);
     const result = JSON.parse(
       await readFile(
-        path.join(view.state.preview.result.outDir, "search.json"),
+        path.join(
+          view.state.preview.result.outDir,
+          edition?.segment ?? "",
+          "search.json",
+        ),
         "utf8",
       ),
     );

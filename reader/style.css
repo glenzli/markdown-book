@@ -110,6 +110,23 @@ summary:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.book-language {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text);
+  white-space: nowrap;
+}
+.book-language:hover,
+.book-language:focus-visible {
+  border-color: currentColor;
+}
 .theme-toggle {
   margin-left: auto;
   border: 1px solid var(--line);

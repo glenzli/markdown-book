@@ -43,7 +43,7 @@ const textOf = (node) =>
     : (node.children ?? []).map(textOf).join("");
 const external = (url) => /^(?:https?:|mailto:|tel:|#)/i.test(url);
 
-async function parseChapter(book, chapter, base) {
+async function parseChapter(book, chapter, base, assetBase) {
   const source = await readFile(
     await projectFile(book.root, chapter.file),
     "utf8",
@@ -171,7 +171,7 @@ async function parseChapter(book, chapter, base) {
         const absolute = await projectFile(book.root, relative);
         const output = `media/${relative.split("/").map(encodeURIComponent).join("/")}`;
         assets.set(relative, { absolute, output });
-        node.properties[property] = `${base}${output}${suffix}`;
+        node.properties[property] = `${assetBase}${output}${suffix}`;
       } catch (error) {
         issues.push(`Missing or invalid resource ${value}: ${error.message}`);
       }
@@ -201,10 +201,10 @@ async function parseChapter(book, chapter, base) {
   };
 }
 
-export async function renderChapters(book, base = "/") {
+export async function renderChapters(book, base = "/", assetBase = base) {
   const chapters = [];
   for (const chapter of book.manifest.chapters)
-    chapters.push(await parseChapter(book, chapter, base));
+    chapters.push(await parseChapter(book, chapter, base, assetBase));
   connectExercises(chapters, base, book.manifest.language);
   return chapters.map(({ tree, exerciseBlocks, ...chapter }) => ({
     ...chapter,

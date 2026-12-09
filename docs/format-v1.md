@@ -139,3 +139,5 @@ v1 的 `mount` 接口可以加载 Three.js 场景。工具提供 `@glenzli/markd
 完整字段表见 [英文规范](format-v1.en.md#manifest-and-resource-boundary) 与 JSON Schema。清单不接受未定义字段；description 默认为空，language 默认为 zh-CN，components 默认为空对象，组件 props 默认为空对象。章节可提供 title，否则从正文标题获取。
 
 language 表示书稿语言，不控制阅读器界面。阅读器的语言和明暗主题均可自动或手动选择；切换界面语言不翻译正文、章节标题、组件界面或静态图。写作与迁移示例见 [写作指南](authoring.md)。
+
+[双语书稿](book-languages.md)介绍可选的 locales 字段与本语言的路径、搜索和题解。

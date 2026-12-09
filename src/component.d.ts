@@ -18,6 +18,8 @@ export interface ComponentContext<Props = Record<string, unknown>> {
   element: HTMLElement;
   props: Props;
   signal: AbortSignal;
+  /** Language of the active manuscript, independent of the reader interface. */
+  language?: string;
   session?: ExperimentSession;
 }
 /** Return a cleanup function, synchronously or asynchronously. Keep UI inside element. */
