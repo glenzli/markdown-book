@@ -35,12 +35,22 @@ The [JSON Schema](../schema/book.schema.json) is the full machine contract. Unkn
 | `author`        | Optional text                                                                                                            |
 | `language`      | Book language, defaults to `zh-CN`; independent of interface language                                                    |
 | `license`       | Optional `{ "name": "…", "url": "https://…" }`; retained on every page                                                   |
-| `chapters`      | Nonempty ordered array of `{ "id", "file", "title"? }`; ids and files each unique; files end in `.md`                    |
+| `chapters`      | Nonempty ordered array of `{ "id", "file", "title"?, "volume"? }`; ids and files each unique; files end in `.md`         |
+| `volumes`       | Optional array of `{ "id", "title" }` describing the volumes referenced by chapters                                      |
 | `components`    | Optional map from component id to `{ "entry", "props"? }`; entry ends in `.js`, `.mjs`, or `.ts`; props is a JSON object |
 | `source`        | Optional `{ "repository": "https://…", "path": "…" }` for source links                                                   |
 | `$schema`       | Optional schema URL for editing support                                                                                  |
 
 Chapter URLs use stable ids, not titles or positions. Chapter order follows the manifest. Repository and license URLs accept HTTP(S). Choose each book's license separately from the MIT tool license.
+
+### Volumes
+
+From Markdown Book 0.11.0, declare named `volumes` and give each included chapter a `volume`
+matching its volume id. Keep the chapters of each volume consecutive in `chapters`. A preface,
+glossary, or book-wide solutions page can appear in the main directory by omitting `volume`.
+The chapter array still defines reading order and page numbers. Existing chapter routes and exercise
+links use the same chapter ids. The website and Codex panel show collapsible volumes and open the
+current chapter's volume. Use `locales.<language>.volumeTitles` to translate titles by volume id.
 
 An optional `cover: { "src": "assets/cover.png", "alt": "Book cover description" }` is supported by tools 0.9.0 and later. The image is local to the book boundary and copied into the static output and catalog metadata. Publishers may pass the cover as a build option to retain older-reader compatibility without changing the manifest. See [website builds](website-builds.md#english) for deployment navigation and presentation.
 

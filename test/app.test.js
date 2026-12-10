@@ -952,12 +952,19 @@ test("native directory layout is restored before the asynchronous chapter module
   await a.close();
 });
 
-test("chapter changes keep the live directory node and links in place", async () => {
+test("chapter changes preserve the live directory, scroll and expanded volumes", async () => {
   const a = await app();
   await a.api.launch("/book", "first");
-  const links = (active) =>
-    ["first", "second"].map((id) => ({
+  const makeVolumes = (active) =>
+    ["foundations", "examples"].map((id) => ({
+      dataset: { mbVolume: id },
+      querySelector: () => ({ textContent: id }),
+      open: id === active,
+    }));
+  const links = (active, volumes) =>
+    ["first", "second"].map((id, index) => ({
       textContent: id,
+      closest: () => volumes[index],
       attributes: {
         href: `/${id}/`,
         ...(id === active ? { "aria-current": "page" } : {}),
@@ -972,8 +979,10 @@ test("chapter changes keep the live directory node and links in place", async ()
         delete this.attributes[key];
       },
     }));
-  const oldLinks = links("first"),
-    nextLinks = links("second");
+  const oldVolumes = makeVolumes("foundations");
+  const nextVolumes = makeVolumes("examples");
+  const oldLinks = links("first", oldVolumes),
+    nextLinks = links("second", nextVolumes);
   const current = {},
     next = {};
   for (const selector of [
@@ -1000,13 +1009,21 @@ test("chapter changes keep the live directory node and links in place", async ()
     };
   }
   let currentLinks = oldLinks;
+  let currentVolumes = oldVolumes;
   const directory = {
-    querySelectorAll: () => currentLinks,
+    querySelectorAll: (selector) =>
+      selector === "[data-mb-volume]" ? currentVolumes : currentLinks,
+    querySelector: () =>
+      currentLinks.find((link) => link.getAttribute("aria-current") === "page"),
     replaceChildren: (...nodes) => {
       currentLinks = nodes;
+      currentVolumes = nextVolumes;
     },
   };
-  const nextDirectory = { querySelectorAll: () => nextLinks };
+  const nextDirectory = {
+    querySelectorAll: (selector) =>
+      selector === "[data-mb-volume]" ? nextVolumes : nextLinks,
+  };
   const sidebar = {
     scrollTop: 780,
     querySelector: (selector) =>
@@ -1040,7 +1057,12 @@ test("chapter changes keep the live directory node and links in place", async ()
   assert.equal(directory.querySelectorAll()[1], oldLinks[1]);
   assert.equal(oldLinks[0].getAttribute("aria-current"), null);
   assert.equal(oldLinks[1].getAttribute("aria-current"), "page");
+  assert.deepEqual(
+    oldVolumes.map(({ open }) => open),
+    [true, true],
+  );
   assert.equal(current["#main"], next["#main"]);
+  oldVolumes[0].open = false;
   const third = {
     ...nextLinks[1],
     textContent: "third",
@@ -1048,12 +1070,17 @@ test("chapter changes keep the live directory node and links in place", async ()
   };
   nextLinks[1].removeAttribute("aria-current");
   nextDirectory.childNodes = [...nextLinks, third];
-  nextDirectory.querySelectorAll = () => nextDirectory.childNodes;
+  nextDirectory.querySelectorAll = (selector) =>
+    selector === "[data-mb-volume]" ? nextVolumes : nextDirectory.childNodes;
   await a.api.page("third");
   assert.equal(bodyReplacements, 0);
   assert.equal(sidebar.scrollTop, 780);
   assert.equal(directory.querySelectorAll().length, 3);
   assert.equal(directory.querySelectorAll()[2].getAttribute("href"), "/third/");
+  assert.deepEqual(
+    nextVolumes.map(({ open }) => open),
+    [false, true],
+  );
   await a.api.launch("/another-book", "first");
   assert.equal(bodyReplacements, 1);
   await a.close();

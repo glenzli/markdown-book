@@ -54,6 +54,7 @@ const bookLocale = z.strictObject({
   description: z.string().default(""),
   cover: coverSchema.optional(),
   chapters: z.record(identifier, chapterFile),
+  volumeTitles: z.record(identifier, z.string().trim().min(1)).optional(),
 });
 
 export const bookSchema = z.strictObject({
@@ -66,7 +67,14 @@ export const bookSchema = z.strictObject({
   cover: coverSchema.optional(),
   language: z.string().default("zh-CN"),
   license: z.strictObject({ name: z.string().min(1), url: webUrl }).optional(),
-  chapters: z.array(chapterFile.extend({ id: identifier })).min(1),
+  chapters: z
+    .array(
+      chapterFile.extend({ id: identifier, volume: identifier.optional() }),
+    )
+    .min(1),
+  volumes: z
+    .array(z.strictObject({ id: identifier, title: z.string().trim().min(1) }))
+    .optional(),
   locales: z.record(languageTag, bookLocale).optional(),
   components: z
     .record(
@@ -112,6 +120,32 @@ export function normalizeBase(value = "/") {
   return value;
 }
 
+function validateVolumes(manifest) {
+  const declared = new Set();
+  for (const { id } of manifest.volumes ?? []) {
+    if (declared.has(id)) throw new Error(`Duplicate volume id: ${id}`);
+    declared.add(id);
+  }
+  const assigned = new Set();
+  let previous;
+  for (const { id, volume } of manifest.chapters) {
+    if (volume) {
+      if (!declared.has(volume))
+        throw new Error(`Chapter ${id} refers to an unknown volume: ${volume}`);
+      if (volume !== previous && assigned.has(volume))
+        throw new Error(`Chapters of volume ${volume} must be consecutive`);
+      assigned.add(volume);
+    }
+    previous = volume;
+  }
+  for (const id of declared)
+    if (!assigned.has(id)) throw new Error(`Volume ${id} has no chapters`);
+  for (const [language, locale] of Object.entries(manifest.locales ?? {}))
+    for (const id of Object.keys(locale.volumeTitles ?? {}))
+      if (!declared.has(id))
+        throw new Error(`Language ${language} names an unknown volume: ${id}`);
+}
+
 export async function loadBook(input = ".") {
   const candidate = path.resolve(input);
   const filename = (await stat(candidate)).isDirectory()
@@ -121,6 +155,7 @@ export async function loadBook(input = ".") {
   const manifest = bookSchema.parse(
     JSON.parse(await readFile(filename, "utf8")),
   );
+  validateVolumes(manifest);
   const ids = new Set();
   const files = new Set();
   for (const chapter of manifest.chapters) {

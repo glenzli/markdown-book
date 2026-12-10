@@ -22,7 +22,7 @@ function restoreScrollPosition(sidebar, toc, position) {
   if (!sidebar.hidden && sidebar.clientHeight) {
     sidebar.scrollTop = position.sidebar;
     const active = sidebar.querySelector('[aria-current="page"]');
-    if (active) {
+    if (active && !active.closest("details:not([open])")) {
       const item = active.getBoundingClientRect(),
         box = sidebar.getBoundingClientRect();
       if (item.top < box.top) sidebar.scrollTop += item.top - box.top;

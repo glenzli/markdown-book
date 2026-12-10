@@ -28,6 +28,37 @@
 
 封面可选写为 `"cover": { "src": "assets/cover.png", "alt": "书籍封面说明" }`（工具 0.9.0 起支持）。`src` 为书籍根目录内的本地图片，`alt` 为文字说明；构建时复制到网站资源并写入目录元数据。为保留旧版阅读器兼容性，可由发布方通过构建参数提供封面而不新增清单字段。网站入口及外观选项见[网站构建](website-builds.md)。
 
+## 多卷目录
+
+Markdown Book 0.11.0 起支持在同一本书中声明多卷。在 `volumes` 中填写各卷的 `id`
+与标题，再给章条目填写 `volume`。书序、全书题解等可以直接留在书级目录。
+
+```json
+{
+  "formatVersion": 1,
+  "id": "algebra",
+  "title": "代数讲义",
+  "volumes": [
+    { "id": "foundations", "title": "卷一　基础" },
+    { "id": "applications", "title": "卷二　应用" }
+  ],
+  "chapters": [
+    { "id": "preface", "file": "preface.md" },
+    { "id": "groups", "file": "volume-1/groups.md", "volume": "foundations" },
+    {
+      "id": "symmetry",
+      "file": "volume-2/symmetry.md",
+      "volume": "applications"
+    }
+  ]
+}
+```
+
+同一卷的章节应在 `chapters` 中连续。卷的显示顺序、全书前后章顺序以及页号以
+`chapters` 为准。章节 URL、跨章链接及习题配对沿用原来的章节标识。网页和 Codex
+阅读面板都会在目录中显示可展开的卷，进入一章时展开它所属的卷。启用翻译时，各语言
+沿用同一分卷结构，可在 `locales.<language>.volumeTitles` 按卷标识覆盖标题。
+
 ## 正文
 
 - CommonMark 加 GFM 表格、任务列表、删除线和脚注。

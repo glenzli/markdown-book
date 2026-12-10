@@ -16,10 +16,19 @@ export async function renderEditions(book, base) {
         language,
         title: locale.title,
         description: locale.description,
-        chapters: metadata.chapters.map(({ id }) => ({
+        chapters: metadata.chapters.map(({ id, volume }) => ({
           id,
+          ...(volume ? { volume } : {}),
           ...locale.chapters[id],
         })),
+        ...(metadata.volumes
+          ? {
+              volumes: metadata.volumes.map(({ id, title }) => ({
+                id,
+                title: locale.volumeTitles?.[id] ?? title,
+              })),
+            }
+          : {}),
       },
       coverSpec: locale.cover,
       base: `${base}${language.toLowerCase()}/`,
@@ -73,10 +82,18 @@ export function editionCatalog({
     description: manifest.description,
     href: base,
     ...(cover ? { cover: { href: cover.href, alt: cover.alt } } : {}),
-    chapters: chapters.map(({ id, title }) => ({
+    ...chapterCatalog(manifest, chapters, base),
+  };
+}
+
+export function chapterCatalog(manifest, chapters, base) {
+  return {
+    ...(manifest.volumes?.length ? { volumes: manifest.volumes } : {}),
+    chapters: chapters.map(({ id, title, volume }) => ({
       id,
       title,
       href: `${base}${id}/`,
+      ...(volume ? { volume } : {}),
     })),
   };
 }

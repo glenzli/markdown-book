@@ -186,6 +186,20 @@ summary:focus-visible {
   color: var(--accent);
   font-weight: 600;
 }
+.book-volume > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.sidebar .book-volume > summary {
+  padding: 9px 10px;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.sidebar .volume-chapters {
+  display: grid;
+  gap: 3px;
+  padding-inline-start: 10px;
+}
 .chapter-number {
   font-size: 10px;
   font-variant-numeric: tabular-nums;
@@ -379,6 +393,14 @@ summary:focus-visible {
 }
 .book-contents {
   border-top: 1px solid var(--line);
+}
+.book-contents .book-volume > summary {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.book-contents .volume-chapters {
+  padding-inline-start: 20px;
 }
 .book-contents a {
   display: flex;

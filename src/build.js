@@ -23,12 +23,12 @@ import {
   coverSchema,
   normalizeSite,
 } from "./manifest.js";
-import { editionCatalog, renderEditions } from "./editions.js";
+import { chapterCatalog, editionCatalog, renderEditions } from "./editions.js";
 import { renderPage } from "./template.js";
 
 const toolRoot = fileURLToPath(new URL("../", import.meta.url));
 const resolveDependency = createRequire(import.meta.url).resolve;
-export const toolVersion = "0.10.0";
+export const toolVersion = "0.11.0";
 const sha = (value) => createHash("sha256").update(value).digest("hex");
 
 async function prepareCover(root, base, cover) {
@@ -408,11 +408,11 @@ export async function buildBook(input = ".", options = {}) {
             : {}),
           base: prepared.base,
           ...(locales ? { locales } : {}),
-          chapters: prepared.chapters.map(({ id, title }) => ({
-            id,
-            title,
-            href: `${prepared.base}${id}/`,
-          })),
+          ...chapterCatalog(
+            prepared.manifest,
+            prepared.chapters,
+            prepared.base,
+          ),
         },
         null,
         2,

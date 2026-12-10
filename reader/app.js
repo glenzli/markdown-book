@@ -3,7 +3,7 @@ import { prepareNavigation, revealAnchor } from "./navigation.js";
 import { renderLibrary } from "./library.js";
 import { canDraftDiscussion, discussionRequest } from "./reference-data.js";
 import { correspondingAnchor } from "./book-language.js";
-const appInfo = { name: "markdown-book", version: "0.10.0" };
+const appInfo = { name: "markdown-book", version: "0.11.0" };
 const appMark = document.querySelector(".mb-app-mark")?.outerHTML ?? "";
 // MCP Apps host bridge. Navigation stays inside this panel, including opaque origins.
 const pending = new Map();
@@ -390,12 +390,26 @@ function replacePageBody(body, retainShell) {
   }
   const links = [...directory.querySelectorAll("a")];
   const nextLinks = [...nextDirectory.querySelectorAll("a")];
+  const volumeSelector = "[data-mb-volume]";
+  const volumes = [...directory.querySelectorAll(volumeSelector)];
+  const nextVolumes = [...nextDirectory.querySelectorAll(volumeSelector)];
+  const volumeId = (link) => link.closest(volumeSelector)?.dataset.mbVolume;
+  const sameVolumes =
+    volumes.length === nextVolumes.length &&
+    volumes.every(
+      (volume, index) =>
+        volume.dataset.mbVolume === nextVolumes[index].dataset.mbVolume &&
+        volume.querySelector("summary").textContent ===
+          nextVolumes[index].querySelector("summary").textContent,
+    );
   const sameDirectory =
+    sameVolumes &&
     links.length === nextLinks.length &&
     links.every(
       (link, index) =>
         link.getAttribute("href") === nextLinks[index].getAttribute("href") &&
-        link.textContent === nextLinks[index].textContent,
+        link.textContent === nextLinks[index].textContent &&
+        volumeId(link) === volumeId(nextLinks[index]),
     );
   if (sameDirectory)
     links.forEach((link, index) => {
@@ -403,7 +417,19 @@ function replacePageBody(body, retainShell) {
       if (current) link.setAttribute("aria-current", current);
       else link.removeAttribute("aria-current");
     });
-  else directory.replaceChildren(...nextDirectory.childNodes);
+  else {
+    const expanded = new Map(
+      volumes.map(({ dataset, open }) => [dataset.mbVolume, open]),
+    );
+    for (const volume of nextVolumes)
+      if (expanded.has(volume.dataset.mbVolume))
+        volume.open = expanded.get(volume.dataset.mbVolume);
+    directory.replaceChildren(...nextDirectory.childNodes);
+  }
+  const activeVolume = directory
+    .querySelector('[aria-current="page"]')
+    ?.closest(volumeSelector);
+  if (activeVolume) activeVolume.open = true;
   for (const selector of [".book-name", ".sidebar-label", ".sidebar-footer"]) {
     const current = sidebar.querySelector(selector),
       replacement = nextSidebar.querySelector(selector);

@@ -45,6 +45,7 @@ function fixture(
       return activeOffset === null
         ? null
         : {
+            closest: () => null,
             getBoundingClientRect: () => ({
               top: 100 + activeOffset - this.scrollTop,
               bottom: 150 + activeOffset - this.scrollTop,
